@@ -122,7 +122,7 @@ export const TEMPLATE_2_IMG_5554: { workOrder: WorkOrderData; elements: CanvasEl
     easting: '0000000',
     northing: '0000000',
     trenchLengthDisplay: '15 M',
-    trenchLength: '00 M',
+    trenchLength: '15.00 M',
     asphaltLength: '00 M',
     soilLength: '15.00M',
     tileLength: '0.00M',

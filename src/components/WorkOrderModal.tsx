@@ -14,6 +14,11 @@ import {
   TEMPLATE_1_IMG_5555,
   TEMPLATE_2_IMG_5554,
 } from '../constants/defaultWorkOrders';
+import {
+  calculateTrenchFromSoilTypes,
+  parseMeters,
+  calculateTotalsFromElements,
+} from '../utils/lineLengthUtils';
 
 interface WorkOrderModalProps {
   isOpen: boolean;
@@ -40,7 +45,27 @@ export const WorkOrderModal: React.FC<WorkOrderModalProps> = ({
   if (!isOpen) return null;
 
   const handleChange = (field: keyof WorkOrderData, value: any) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData((prev) => {
+      const updated = { ...prev, [field]: value };
+      // Whenever asphaltLength, soilLength, or tileLength changes,
+      // trenchLength and trenchLengthDisplay automatically equal asphalt + soil + tile!
+      if (field === 'asphaltLength' || field === 'soilLength' || field === 'tileLength') {
+        const trench = calculateTrenchFromSoilTypes(
+          field === 'asphaltLength' ? value : prev.asphaltLength,
+          field === 'soilLength' ? value : prev.soilLength,
+          field === 'tileLength' ? value : prev.tileLength
+        );
+        updated.trenchLengthDisplay = trench.trenchLengthDisplay;
+        updated.trenchLength = trench.trenchLength;
+        if (trench.totalMeters > 0) {
+          updated.cables = {
+            ...prev.cables,
+            c70: `${Math.round(trench.totalMeters)}`,
+          };
+        }
+      }
+      return updated;
+    });
   };
 
   const handleNestedChange = (
@@ -79,71 +104,65 @@ export const WorkOrderModal: React.FC<WorkOrderModalProps> = ({
     field: 'asphaltLength' | 'soilLength' | 'tileLength' | 'trenchLength',
     delta: number
   ) => {
-    const currentStr = formData[field] || '0';
-    const match = currentStr.match(/(\d+(\.\d+)?)/);
-    const currentVal = match ? parseFloat(match[1]) : 0;
+    const currentVal = parseMeters(formData[field]);
     const newVal = Math.max(0, Math.round((currentVal + delta) * 100) / 100);
     const formatted = `${newVal.toFixed(2)} M`;
 
     setFormData((prev) => {
       const updated = { ...prev, [field]: formatted };
       if (field !== 'trenchLength') {
-        const getNum = (str: string) => {
-          const m = str.match(/(\d+(\.\d+)?)/);
-          return m ? parseFloat(m[1]) : 0;
-        };
-        const asVal = field === 'asphaltLength' ? newVal : getNum(prev.asphaltLength);
-        const ngVal = field === 'soilLength' ? newVal : getNum(prev.soilLength);
-        const tVal = field === 'tileLength' ? newVal : getNum(prev.tileLength);
-        const total = asVal + ngVal + tVal;
-        updated.trenchLength = `${total.toFixed(2)} M`;
-        updated.trenchLengthDisplay = `${Math.round(total)}M`;
+        const asVal = field === 'asphaltLength' ? newVal : parseMeters(prev.asphaltLength);
+        const ngVal = field === 'soilLength' ? newVal : parseMeters(prev.soilLength);
+        const tVal = field === 'tileLength' ? newVal : parseMeters(prev.tileLength);
+        const trench = calculateTrenchFromSoilTypes(asVal, ngVal, tVal);
+        updated.trenchLength = trench.trenchLength;
+        updated.trenchLengthDisplay = trench.trenchLengthDisplay;
         updated.cables = {
           ...prev.cables,
-          c70: `${Math.round(total)}`,
+          c70: `${Math.round(trench.totalMeters)}`,
         };
       }
       return updated;
     });
   };
 
+  // Recalculate trench sum directly: asphalt + soil + tile
+  const handleRecalculateTrenchSum = () => {
+    const trench = calculateTrenchFromSoilTypes(
+      formData.asphaltLength,
+      formData.soilLength,
+      formData.tileLength
+    );
+    setFormData((prev) => ({
+      ...prev,
+      trenchLengthDisplay: trench.trenchLengthDisplay,
+      trenchLength: trench.trenchLength,
+      cables: {
+        ...prev.cables,
+        c70: `${Math.round(trench.totalMeters)}`,
+      },
+    }));
+  };
+
   // Auto-calculate lengths from drawn lines
   const handleAutoCalculateFromCanvas = () => {
-    let totalAsphalt = 0;
-    let totalSoil = 0;
-    let totalTile = 0;
-
-    elements.forEach((el) => {
-      if (el.type === 'line' && el.x2 !== undefined && el.y2 !== undefined) {
-        // Parse from label if available (e.g. "AS 6.00M" or "NG15.0M")
-        const label = el.label || '';
-        const match = label.match(/(\d+(\.\d+)?)/);
-        const meters = match
-          ? parseFloat(match[1])
-          : Math.hypot(el.x2 - el.x, el.y2 - el.y) / 25;
-
-        if (el.soilType === 'AS' || label.toUpperCase().includes('AS')) {
-          totalAsphalt += meters;
-        } else if (el.soilType === 'NG' || label.toUpperCase().includes('NG')) {
-          totalSoil += meters;
-        } else if (el.soilType === 'T' || label.toUpperCase().includes('T')) {
-          totalTile += meters;
-        }
-      }
-    });
-
-    const totalTrench = totalAsphalt + totalSoil + totalTile;
+    const totals = calculateTotalsFromElements(elements);
+    const trench = calculateTrenchFromSoilTypes(
+      totals.totalAsphalt,
+      totals.totalSoil,
+      totals.totalTile
+    );
 
     setFormData((prev) => ({
       ...prev,
-      trenchLengthDisplay: `${Math.round(totalTrench)}M`,
-      trenchLength: `${totalTrench.toFixed(2)} M`,
-      asphaltLength: `${totalAsphalt.toFixed(2)} M`,
-      soilLength: `${totalSoil.toFixed(2)}M`,
-      tileLength: `${totalTile.toFixed(2)}M`,
+      trenchLengthDisplay: trench.trenchLengthDisplay,
+      trenchLength: trench.trenchLength,
+      asphaltLength: `${totals.totalAsphalt.toFixed(2)} M`,
+      soilLength: `${totals.totalSoil.toFixed(2)}M`,
+      tileLength: `${totals.totalTile.toFixed(2)}M`,
       cables: {
         ...prev.cables,
-        c70: `${Math.round(totalTrench)}`,
+        c70: `${Math.round(trench.totalMeters)}`,
       },
     }));
   };
@@ -351,23 +370,60 @@ export const WorkOrderModal: React.FC<WorkOrderModalProps> = ({
           {/* TAB 2: Lengths & Soils */}
           {activeTab === 'lengths' && (
             <div className="space-y-4">
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-center justify-between">
-                <span>
-                  يمكنك إدخال الأطوال يدوياً أو النقر على زر <b>الحساب التلقائي</b> لجمع الأطوال من الرسم الهندسي مباشرة.
-                </span>
-                <button
-                  type="button"
-                  onClick={handleAutoCalculateFromCanvas}
-                  className="px-2.5 py-1 bg-amber-600 text-white rounded font-bold hover:bg-amber-700 text-xs shadow-xs"
-                >
-                  حساب تلقائي
-                </button>
+              {/* Formula Card: طول الحفرية = الأسفلت + الترابي + البلاط */}
+              <div className="bg-gradient-to-r from-orange-50 via-amber-50 to-orange-50 border-2 border-orange-200 rounded-xl p-3.5 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse"></span>
+                      <span className="font-extrabold text-sm text-slate-900">
+                        قاعدة الحساب المعتمدة: طول الحفرية = الأسفلت + الترابي + البلاط
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono font-bold text-slate-700">
+                      <span className="bg-blue-100 text-blue-800 px-2 py-0.5 rounded border border-blue-200">
+                        أسفلت: {parseMeters(formData.asphaltLength)}م
+                      </span>
+                      <span>+</span>
+                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-200">
+                        ترابي: {parseMeters(formData.soilLength)}م
+                      </span>
+                      <span>+</span>
+                      <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200">
+                        بلاط: {parseMeters(formData.tileLength)}م
+                      </span>
+                      <span>=</span>
+                      <span className="bg-orange-600 text-white px-2.5 py-0.5 rounded-md font-black shadow-xs">
+                        طول الحفرية: {(parseMeters(formData.asphaltLength) + parseMeters(formData.soilLength) + parseMeters(formData.tileLength)).toFixed(2)} M
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleRecalculateTrenchSum}
+                      className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg text-xs shadow-xs transition-colors flex items-center gap-1"
+                      title="إعادة حساب وتطبيق مجموع الحفرية فوراً"
+                    >
+                      <span>تحديث المجموع فوراً</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAutoCalculateFromCanvas}
+                      className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs shadow-xs transition-colors"
+                      title="استخراج الأطوال من الرسم الهندسي"
+                    >
+                      حساب من الرسم
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     طول الحفرية الإجمالي (المختصر بأعلى الجدول)
+                    <span className="text-[10px] text-orange-600 mr-1.5 font-normal">(مجموع: أسفلت + ترابي + بلاط)</span>
                   </label>
                   <input
                     type="text"
@@ -375,12 +431,14 @@ export const WorkOrderModal: React.FC<WorkOrderModalProps> = ({
                     onChange={(e) => handleChange('trenchLengthDisplay', e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold font-mono focus:ring-2 focus:ring-orange-500 focus:outline-none"
                     placeholder="10M أو 15 M"
+                    title="طول الحفرية = مجموع الأسفلت + الترابي + البلاط"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     طول الحفرية التفصيلي
+                    <span className="text-[10px] text-orange-600 mr-1.5 font-normal">(مجموع: أسفلت + ترابي + بلاط)</span>
                   </label>
                   <input
                     type="text"
@@ -388,6 +446,7 @@ export const WorkOrderModal: React.FC<WorkOrderModalProps> = ({
                     onChange={(e) => handleChange('trenchLength', e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono font-bold focus:ring-2 focus:ring-orange-500 focus:outline-none"
                     placeholder="10.00 M أو 00 M"
+                    title="طول الحفرية = مجموع الأسفلت + الترابي + البلاط"
                   />
                 </div>
 

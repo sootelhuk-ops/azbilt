@@ -55,8 +55,10 @@ export const DriveModal: React.FC<DriveModalProps> = ({
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Active tab: 'upload' or 'permissions'
-  const [activeTab, setActiveTab] = useState<'upload' | 'permissions'>('upload');
+  // Active tab: 'online_share' (default), 'upload', or 'permissions'
+  const [activeTab, setActiveTab] = useState<'online_share' | 'upload' | 'permissions'>('online_share');
+  const [instantShareUrl, setInstantShareUrl] = useState<string | null>(null);
+  const [isInstantSharing, setIsInstantSharing] = useState(false);
 
   // Dedicated Folder State
   const [folder, setFolder] = useState<DriveItem | null>(null);
@@ -230,6 +232,86 @@ export const DriveModal: React.FC<DriveModalProps> = ({
       setUploadError(err.message || 'حدث خطأ أثناء الحفظ على Google Drive');
     } finally {
       setIsUploading(false);
+    }
+  };
+
+  const handleInstantOnlineShare = async () => {
+    setIsInstantSharing(true);
+    setUploadError(null);
+    setPermissionMsg(null);
+
+    try {
+      let curToken = token;
+      let curUser = user;
+      if (!curToken || !curUser) {
+        const signResult = await googleSignIn();
+        if (!signResult) throw new Error('يرجى تسجيل الدخول بحساب Google');
+        curToken = signResult.accessToken;
+        curUser = signResult.user;
+        setUser(curUser);
+        setToken(curToken);
+      }
+
+      // Ensure target folder exists
+      let targetFolder = folder;
+      if (!targetFolder) {
+        targetFolder = await getOrCreateDrawingsFolder();
+        setFolder(targetFolder);
+      }
+
+      const baseName = (customFileName.trim() || 'كروكي-مساحي').replace(/\.(png|pdf)$/i, '');
+      const reportNum = workOrder.orderNumber || 'مساحي';
+
+      // Capture and upload PNG
+      const pngBlob = await captureSheetAsBlob(canvasContainerId, 'png');
+      const uploadedFile = await uploadFileToDrive({
+        folderId: targetFolder.id,
+        fileName: `${baseName}.png`,
+        mimeType: 'image/png',
+        fileBlob: pngBlob,
+        description: `كروكي شبكة الكهرباء لبلاغ ${reportNum} - تم تصديره عبر تطبيق كروكي`,
+      });
+
+      // Grant anyone read permission on the file
+      try {
+        await grantDrivePermission({
+          fileId: uploadedFile.id,
+          role: 'reader',
+          type: 'anyone',
+        });
+      } catch (pErr) {
+        console.warn('File anyone permission warning:', pErr);
+      }
+
+      // Also ensure folder is readable by anyone
+      try {
+        await grantDrivePermission({
+          fileId: targetFolder.id,
+          role: 'reader',
+          type: 'anyone',
+        });
+      } catch (fErr) {
+        console.warn('Folder anyone permission warning:', fErr);
+      }
+
+      const shareLink = uploadedFile.webViewLink || targetFolder.webViewLink || '';
+      setInstantShareUrl(shareLink);
+      if (shareLink && navigator.clipboard) {
+        navigator.clipboard.writeText(shareLink);
+      }
+
+      setUploadSuccess({
+        files: [uploadedFile],
+        file: uploadedFile,
+        message: 'تم رفع الكروكي وتفعيل رابط المشاركة العام عبر الإنترنت بنجاح! وتم نسخ الرابط تلقائياً إلى الحافظة.',
+      });
+
+      await loadPermissions(targetFolder.id);
+    } catch (err: any) {
+      console.error('Instant share error:', err);
+      setUploadError(err.message || 'حدث خطأ أثناء تفعيل المشاركة عبر الإنترنت');
+    } finally {
+      setIsInstantSharing(false);
     }
   };
 
@@ -436,6 +518,18 @@ export const DriveModal: React.FC<DriveModalProps> = ({
         {/* Tab Selection */}
         <div className="flex border-b border-slate-800 bg-slate-900/80 px-6 pt-2">
           <button
+            onClick={() => setActiveTab('online_share')}
+            className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all ${
+              activeTab === 'online_share'
+                ? 'border-emerald-500 text-emerald-400 bg-slate-800/50'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Globe className="w-4 h-4 text-emerald-400" />
+            <span>المشاركة عبر الإنترنت (رابط عام)</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('upload')}
             className={`flex items-center gap-2 px-4 py-2.5 font-bold text-xs border-b-2 transition-all ${
               activeTab === 'upload'
@@ -456,7 +550,7 @@ export const DriveModal: React.FC<DriveModalProps> = ({
             }`}
           >
             <Share2 className="w-4 h-4" />
-            <span>إعطاء وإدارة صلاحيات فتح الدرايف ({permissions.length})</span>
+            <span>صلاحيات ومستخدمين ({permissions.length})</span>
           </button>
         </div>
 
@@ -508,6 +602,143 @@ export const DriveModal: React.FC<DriveModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* TAB 0: ONLINE SHARE (المشاركة عبر الإنترنت برابط عام) */}
+          {activeTab === 'online_share' && (
+            <div className="space-y-4 animate-in fade-in duration-100">
+              <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-950/60 via-slate-900 to-blue-950/50 border border-emerald-700/60 shadow-lg space-y-3">
+                <div className="flex items-center gap-2.5 text-emerald-300 font-bold text-sm">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
+                    <Globe className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-white font-extrabold text-sm">المشاركة المباشرة عبر الإنترنت (رابط عام)</h4>
+                    <p className="text-[11px] text-slate-300 font-normal">
+                      إنشاء رابط سحابي معتمد على Google Drive يمكن لأي مهندس أو مشرف فتحه وعرضه مباشرة دون الحاجة لتسجيل دخول.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Instant Share Button */}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={handleInstantOnlineShare}
+                    disabled={isInstantSharing}
+                    className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.98] text-white font-extrabold text-sm transition-all shadow-lg shadow-emerald-900/40 disabled:opacity-50 disabled:cursor-not-allowed border border-emerald-400/30"
+                  >
+                    {isInstantSharing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>جاري حفظ الكروكي وتوليد الرابط العام عبر الإنترنت...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Globe className="w-4 h-4 text-emerald-200" />
+                        <span>إنشاء وتوليد رابط المشاركة العام عبر الإنترنت فوراً</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Instant Share URL Result */}
+              {(instantShareUrl || (uploadSuccess && uploadSuccess.file?.webViewLink)) && (
+                <div className="p-4 rounded-xl bg-slate-950 border border-emerald-600/70 shadow-md space-y-3 animate-in fade-in">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-emerald-400 flex items-center gap-1.5">
+                      <Check className="w-4 h-4 text-emerald-400" />
+                      <span>رابط الكروكي العام للمشاركة:</span>
+                    </span>
+                    <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full border border-slate-700">
+                      صلاحية: أي شخص يملك الرابط
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={instantShareUrl || uploadSuccess?.file?.webViewLink || ''}
+                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-emerald-300 focus:outline-hidden select-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const link = instantShareUrl || uploadSuccess?.file?.webViewLink || '';
+                        if (link && navigator.clipboard) {
+                          navigator.clipboard.writeText(link);
+                          setCopiedLink(true);
+                          setTimeout(() => setCopiedLink(false), 2500);
+                        }
+                      }}
+                      className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shrink-0 shadow-xs"
+                      title="نسخ الرابط"
+                    >
+                      {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedLink ? 'تم النسخ!' : 'نسخ'}</span>
+                    </button>
+
+                    <a
+                      href={instantShareUrl || uploadSuccess?.file?.webViewLink || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shrink-0 shadow-xs"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>فتح</span>
+                    </a>
+                  </div>
+
+                  {/* Share on WhatsApp */}
+                  <div className="pt-1 flex items-center justify-between text-xs">
+                    <a
+                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                        `كروكي شبكة الكهرباء لبلاغ ${workOrder.orderNumber}:\n${
+                          instantShareUrl || uploadSuccess?.file?.webViewLink || ''
+                        }`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-emerald-400 hover:text-emerald-300 font-bold hover:underline"
+                    >
+                      <span>💬 مشاركة الرابط عبر واتساب للمشرفين والمهندسين</span>
+                    </a>
+                    <span className="text-[10px] text-slate-400">Google Drive Public Cloud</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Dedicated Folder Link */}
+              {folder?.webViewLink && (
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-slate-300">
+                    <FolderOpen className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>رابط مجلد الكروكيات الكامل:</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={copyFolderLink}
+                      className="text-slate-400 hover:text-white flex items-center gap-1 px-2 py-1 rounded bg-slate-800"
+                    >
+                      {copiedLink ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      <span className="text-[11px]">{copiedLink ? 'تم النسخ' : 'نسخ رابط المجلد'}</span>
+                    </button>
+                    <a
+                      href={folder.webViewLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-300 flex items-center gap-1"
+                    >
+                      <span>فتح المجلد</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* TAB 1: UPLOAD & SAVE */}
           {activeTab === 'upload' && (

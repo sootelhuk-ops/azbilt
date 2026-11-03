@@ -1,6 +1,7 @@
 import React from 'react';
 import { WorkOrderData } from '../types';
 import { CompanyLogo } from './CompanyLogo';
+import { calculateTrenchFromSoilTypes } from '../utils/lineLengthUtils';
 
 interface HeaderTableProps {
   workOrder: WorkOrderData;
@@ -17,10 +18,32 @@ export const HeaderTable: React.FC<HeaderTableProps> = ({
 
   const handleFieldChange = (field: keyof WorkOrderData, value: string) => {
     if (!setWorkOrder) return;
-    setWorkOrder((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setWorkOrder((prev) => {
+      const updated = {
+        ...prev,
+        [field]: value,
+      };
+
+      // Whenever asphaltLength, soilLength, or tileLength is modified,
+      // Automatically recalculate trench length = Asphalt + Soil + Tile!
+      if (field === 'asphaltLength' || field === 'soilLength' || field === 'tileLength') {
+        const trench = calculateTrenchFromSoilTypes(
+          field === 'asphaltLength' ? value : prev.asphaltLength,
+          field === 'soilLength' ? value : prev.soilLength,
+          field === 'tileLength' ? value : prev.tileLength
+        );
+        updated.trenchLengthDisplay = trench.trenchLengthDisplay;
+        updated.trenchLength = trench.trenchLength;
+        if (trench.totalMeters > 0) {
+          updated.cables = {
+            ...prev.cables,
+            c70: `${Math.round(trench.totalMeters)}`,
+          };
+        }
+      }
+
+      return updated;
+    });
   };
 
   const handleNestedChange = (
@@ -81,18 +104,24 @@ export const HeaderTable: React.FC<HeaderTableProps> = ({
             </td>
 
             {/* 5. Trench Length Label */}
-            <td className={`w-[12%] border-l ${borderOrange} font-bold text-gray-800 bg-white`}>
+            <td
+              className={`w-[12%] border-l ${borderOrange} font-bold text-gray-800 bg-white`}
+              title="طول الحفرية = مجموع الأسفلت + الترابي + البلاط"
+            >
               طول الحفريه
             </td>
 
             {/* 6. Trench Length short badge */}
-            <td className={`w-[10%] border-l ${borderOrange} font-bold text-[13px] text-gray-900 p-0`}>
+            <td
+              className={`w-[10%] border-l ${borderOrange} font-bold text-[13px] text-gray-900 p-0`}
+              title="طول الحفرية = مجموع الأسفلت + الترابي + البلاط"
+            >
               <input
                 type="text"
                 value={workOrder.trenchLengthDisplay || '10M'}
                 onChange={(e) => handleFieldChange('trenchLengthDisplay', e.target.value)}
                 className={`${inputBaseClass} font-black font-mono text-[13px] text-gray-900`}
-                title="تعديل طول الحفرية المختصر مباشرة (مثال: 10M أو 15M)"
+                title="طول الحفرية = مجموع الأسفلت + الترابي + البلاط"
               />
             </td>
 

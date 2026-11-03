@@ -203,16 +203,8 @@ export const CadToolbar: React.FC<CadToolbarProps> = ({
     >
       {/* 1. صف القوائم المنسدلة العلوية (Top Dropdown Menu Bar) - Excel / AutoCAD style */}
       <div className="w-full bg-slate-900 text-slate-200 border-b border-slate-800 px-3 py-1 flex items-center justify-between text-xs overflow-visible relative">
-        {/* Right side: Brand & Dropdown Menus */}
+        {/* Right side: Dropdown Menus */}
         <div className="flex items-center gap-1 overflow-visible relative">
-          {/* Logo badge */}
-          <div className="flex items-center gap-2 pl-3 ml-1 border-l border-slate-700/80">
-            <div className="w-6 h-6 rounded bg-[#107c41] flex items-center justify-center font-black text-white text-xs shadow-xs font-mono">
-              X
-            </div>
-            <span className="font-bold text-white tracking-wide text-xs">كروكي CAD</span>
-          </div>
-
           {/* القائمة 1: ملف وأمر العمل */}
           <div className="relative">
             <button
@@ -255,7 +247,7 @@ export const CadToolbar: React.FC<CadToolbarProps> = ({
                     <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div>
                       <div className="text-xs">حساب الأطوال تلقائياً من الرسم</div>
-                      <div className="text-[10px] text-slate-400 font-normal">جمع مسارات AS و NG و T وتحديث جدول المقايسة</div>
+                      <div className="text-[10px] text-slate-400 font-normal">طول الحفرية = مجموع (الأسفلت AS + الترابي NG + البلاط T)</div>
                     </div>
                   </button>
                 )}
@@ -660,29 +652,6 @@ export const CadToolbar: React.FC<CadToolbarProps> = ({
             )}
           </div>
 
-          {/* Quick Cable Length Lock Pill in Toolbar */}
-          <div className="flex items-center gap-1 bg-slate-800/90 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px]">
-            <Ruler className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-            <span className="text-slate-400 font-bold hidden md:inline">طول الكيبل:</span>
-            <div className="flex items-center gap-1">
-              {[null, 6, 10, 15, 20].map((len) => (
-                <button
-                  key={len === null ? 'free' : len}
-                  type="button"
-                  onClick={() => setPresetCableLength?.(len)}
-                  className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] transition-all ${
-                    presetCableLength === len
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700 hover:text-white'
-                  }`}
-                  title={len === null ? 'رسم حر بدون تقييد الطول' : `تقييد طول الكيبل بـ ${len} متر أثناء الرسم`}
-                >
-                  {len === null ? 'حر' : `${len}م`}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* القائمة 4: المحطات ورموز الكهرباء والمساحة */}
           <div className="relative">
             <button
@@ -967,86 +936,7 @@ export const CadToolbar: React.FC<CadToolbarProps> = ({
             )}
           </div>
 
-          {/* القائمة 6: عرض وتحكم CAD */}
-          <div className="relative">
-            <button
-              onClick={() => toggleMenu('view_menu')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-all ${
-                openMenu === 'view_menu' ? 'bg-slate-800 text-white font-bold' : 'hover:bg-slate-800 text-slate-200'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
-              <span>تحكم وعرض CAD</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
-
-            {openMenu === 'view_menu' && (
-              <div className="absolute top-full right-0 mt-1 w-64 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-2 z-[9999] space-y-1.5 animate-in fade-in duration-150 ring-1 ring-black/40">
-                <button
-                  onClick={() => setOrthoMode((prev) => !prev)}
-                  className={`w-full text-right px-2.5 py-2 rounded-lg flex items-center justify-between text-xs transition-colors ${
-                    orthoMode ? 'bg-blue-600/30 text-blue-300 font-bold border border-blue-500/40' : 'hover:bg-slate-700 text-slate-200'
-                  }`}
-                >
-                  <div>
-                    <div>وضع التعامد الأوتوكادي ORTHO 90°</div>
-                    <div className="text-[10px] text-slate-400 font-normal">خطوط عمودية وأفقية بدقة زاوية قائمة (F8)</div>
-                  </div>
-                  <span className={`w-3 h-3 rounded-full shrink-0 ${orthoMode ? 'bg-green-400 shadow-sm shadow-green-400 animate-pulse' : 'bg-slate-600'}`} />
-                </button>
-
-                <button
-                  onClick={() => setShowGrid((prev) => !prev)}
-                  className={`w-full text-right px-2.5 py-2 rounded-lg flex items-center justify-between text-xs transition-colors ${
-                    showGrid ? 'bg-blue-600/30 text-blue-300 font-bold' : 'hover:bg-slate-700 text-slate-200'
-                  }`}
-                >
-                  <span>إظهار شبكة الرسم Grid</span>
-                  <Grid className="w-4 h-4 text-slate-400" />
-                </button>
-
-                <button
-                  onClick={() => setSnapToGrid((prev) => !prev)}
-                  className={`w-full text-right px-2.5 py-2 rounded-lg flex items-center justify-between text-xs transition-colors ${
-                    snapToGrid ? 'bg-green-600/30 text-green-300 font-bold' : 'hover:bg-slate-700 text-slate-200'
-                  }`}
-                >
-                  <span>محاذاة النقاط للشبكة Snap</span>
-                  <Magnet className="w-4 h-4 text-slate-400" />
-                </button>
-
-                <div className="flex items-center justify-between border-t border-slate-700/80 pt-2 px-1 text-xs">
-                  <span className="text-slate-400">التكبير:</span>
-                  <div className="flex items-center gap-1 bg-slate-900 rounded-lg p-0.5">
-                    <button
-                      onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(1))))}
-                      className="p-1 hover:text-white text-slate-400"
-                      title="تصغير"
-                    >
-                      <ZoomOut className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="font-mono text-[11px] px-1 text-slate-200">{Math.round(zoom * 100)}%</span>
-                    <button
-                      onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.1).toFixed(1))))}
-                      className="p-1 hover:text-white text-slate-400"
-                      title="تكبير"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setZoom(1)}
-                      className="p-1 hover:text-white text-slate-500"
-                      title="100%"
-                    >
-                      <Maximize2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* القائمة 7: تصدير وطباعة */}
+          {/* القائمة 6: تصدير وطباعة */}
           <div className="relative">
             <button
               onClick={() => toggleMenu('export_menu')}
@@ -1162,7 +1052,10 @@ export const CadToolbar: React.FC<CadToolbarProps> = ({
                   <path d="M43.65 25L30 50.8h34.2L77.9 25H43.65z" fill="#ffba00"/>
                 </svg>
               </div>
-              <span className="text-xs font-extrabold">حفظ ومشاركة على Drive</span>
+              <span className="text-xs font-extrabold flex items-center gap-1.5">
+                <span>مشاركة عبر Drive عبر الإنترنت</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+              </span>
             </button>
           )}
 
@@ -1399,22 +1292,6 @@ export const CadToolbar: React.FC<CadToolbarProps> = ({
                 </div>
               </>
             )}
-
-          {/* Quick Milling Overlay Toggle when a line is selected */}
-          {selectedElement && selectedElement.type === 'line' && onToggleMillingOverlay && (
-            <button
-              type="button"
-              onClick={onToggleMillingOverlay}
-              className={`px-2 py-1 rounded text-xs font-bold transition-all shadow-xs flex items-center gap-1 ${
-                selectedElement.hasMillingOverlay
-                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-blue-600 hover:bg-blue-500 text-white'
-              }`}
-              title={selectedElement.hasMillingOverlay ? 'إزالة طبقة الكشط عن الكيبل' : 'إضافة كشط فوق خط هذا الكيبل'}
-            >
-              {selectedElement.hasMillingOverlay ? '✕ إزالة الكشط' : '➕ كشط فوق الكيبل'}
-            </button>
-          )}
         </div>
 
         {/* Left side: CAD Controls & Actions */}

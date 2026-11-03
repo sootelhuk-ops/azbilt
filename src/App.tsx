@@ -26,6 +26,8 @@ import {
   getLineLengthInfo,
   resizeLineElement,
   calculateTotalsFromElements,
+  calculateTrenchFromSoilTypes,
+  parseMeters,
 } from './utils/lineLengthUtils';
 import {
   Layers,
@@ -246,42 +248,25 @@ export default function App() {
     setSelectedElementId(null);
   };
 
-  // Auto-calculate lengths from drawn lines
+  // Auto-calculate lengths from drawn lines: طول الحفرية = مجموع الأسفلت + الترابي + البلاط
   const handleAutoCalculateLengths = () => {
-    let totalAsphalt = 0;
-    let totalSoil = 0;
-    let totalTile = 0;
-
-    elements.forEach((el) => {
-      if (el.type === 'line' && el.x2 !== undefined && el.y2 !== undefined) {
-        const label = el.label || '';
-        const match = label.match(/(\d+(\.\d+)?)/);
-        const meters = match
-          ? parseFloat(match[1])
-          : Math.hypot(el.x2 - el.x, el.y2 - el.y) / 25;
-
-        if (el.soilType === 'AS' || label.toUpperCase().includes('AS')) {
-          totalAsphalt += meters;
-        } else if (el.soilType === 'NG' || label.toUpperCase().includes('NG')) {
-          totalSoil += meters;
-        } else if (el.soilType === 'T' || label.toUpperCase().includes('T')) {
-          totalTile += meters;
-        }
-      }
-    });
-
-    const totalTrench = totalAsphalt + totalSoil + totalTile;
+    const totals = calculateTotalsFromElements(elements);
+    const trench = calculateTrenchFromSoilTypes(
+      totals.totalAsphalt,
+      totals.totalSoil,
+      totals.totalTile
+    );
 
     setWorkOrder((prev) => ({
       ...prev,
-      trenchLengthDisplay: `${Math.round(totalTrench)}M`,
-      trenchLength: `${totalTrench.toFixed(2)} M`,
-      asphaltLength: `${totalAsphalt.toFixed(2)} M`,
-      soilLength: `${totalSoil.toFixed(2)}M`,
-      tileLength: `${totalTile.toFixed(2)}M`,
+      trenchLengthDisplay: trench.trenchLengthDisplay,
+      trenchLength: trench.trenchLength,
+      asphaltLength: `${totals.totalAsphalt.toFixed(2)} M`,
+      soilLength: `${totals.totalSoil.toFixed(2)}M`,
+      tileLength: `${totals.totalTile.toFixed(2)}M`,
       cables: {
         ...prev.cables,
-        c70: `${Math.round(totalTrench)}`,
+        c70: `${Math.round(trench.totalMeters)}`,
       },
     }));
   };

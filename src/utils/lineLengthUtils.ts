@@ -11,6 +11,65 @@ export interface LineLengthInfo {
 }
 
 /**
+ * Cleanly extracts numeric meters from strings like "10.00 M", "15M", "6.5 m", "00 M", "0.00M", "0" or numbers.
+ */
+export function parseMeters(val: string | number | undefined | null): number {
+  if (val === undefined || val === null) return 0;
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  const cleaned = val.trim();
+  if (cleaned === '' || cleaned === '00' || cleaned === '00 M' || cleaned === '00M' || cleaned === '—' || cleaned === '-') {
+    return 0;
+  }
+  const match = cleaned.match(/(\d+(\.\d+)?)/);
+  if (!match) return 0;
+  const parsed = parseFloat(match[1]);
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+/**
+ * Formats a meter number to standard engineering notation (e.g. 10 -> "10.00 M", 6.5 -> "6.50 M").
+ */
+export function formatMetersDetailed(val: number): string {
+  const rounded = Math.round(val * 100) / 100;
+  return `${rounded.toFixed(2)} M`;
+}
+
+/**
+ * Formats a meter number to short badge notation (e.g. 10 -> "10M", 10.5 -> "10.5M").
+ */
+export function formatMetersShort(val: number): string {
+  const rounded = Math.round(val * 100) / 100;
+  return Number.isInteger(rounded)
+    ? `${rounded}M`
+    : `${rounded.toFixed(rounded * 10 % 1 === 0 ? 1 : 2)}M`;
+}
+
+/**
+ * Calculates total trench (excavation) length from Asphalt, Soil/Dirt, and Tile.
+ * طول الحفرية = مجموع الأسفلت + الترابي + البلاط
+ */
+export function calculateTrenchFromSoilTypes(
+  asphalt: string | number | undefined,
+  soil: string | number | undefined,
+  tile: string | number | undefined
+): {
+  totalMeters: number;
+  trenchLengthDisplay: string;
+  trenchLength: string;
+} {
+  const asM = parseMeters(asphalt);
+  const soilM = parseMeters(soil);
+  const tileM = parseMeters(tile);
+  const total = Math.round((asM + soilM + tileM) * 100) / 100;
+
+  return {
+    totalMeters: total,
+    trenchLengthDisplay: formatMetersShort(total),
+    trenchLength: formatMetersDetailed(total),
+  };
+}
+
+/**
  * Parses the length of a line element in meters.
  * Priority: parsed from label text if exists (e.g. "AS 6.00M" -> 6),
  * otherwise calculates geometric distance / PIXELS_PER_METER.

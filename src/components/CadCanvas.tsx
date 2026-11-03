@@ -234,8 +234,17 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
     setEditingSubField(null);
   };
 
-  // Grip stretching states (AutoCAD vertex grips & textbox resizing)
-  const [activeGrip, setActiveGrip] = useState<'start' | 'end' | 'resize-textbox' | null>(null);
+  // Grip stretching states (AutoCAD vertex grips & textbox/rect resizing)
+  const [activeGrip, setActiveGrip] = useState<
+    | 'start'
+    | 'end'
+    | 'resize-textbox'
+    | 'resize-rect-tl'
+    | 'resize-rect-tr'
+    | 'resize-rect-bl'
+    | 'resize-rect-br'
+    | null
+  >(null);
   const [gripElementId, setGripElementId] = useState<string | null>(null);
   const [liveGripLength, setLiveGripLength] = useState<number | null>(null);
   const [liveGripCoord, setLiveGripCoord] = useState<Point | null>(null);
@@ -327,13 +336,27 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
     // If in select mode
     if (activeTool === 'select') {
       const target = e.target as SVGElement;
-      const gripType = target.getAttribute('data-grip-type') as 'start' | 'end' | 'resize-textbox' | null;
+      const gripType = target.getAttribute('data-grip-type') as
+        | 'start'
+        | 'end'
+        | 'resize-textbox'
+        | 'resize-rect-tl'
+        | 'resize-rect-tr'
+        | 'resize-rect-bl'
+        | 'resize-rect-br'
+        | null;
       const gripElemId = target.getAttribute('data-grip-element-id');
 
       if (gripType && gripElemId) {
         setActiveGrip(gripType);
         setGripElementId(gripElemId);
         setSelectedElementId(gripElemId);
+
+        const targetElem = elements.find((x) => x.id === gripElemId);
+        if (targetElem) {
+          dragInitialElementRef.current = { ...targetElem };
+          dragStartMouseRef.current = coords;
+        }
 
         if (gripType === 'start' || gripType === 'end') {
           // Record any connected symbols at this endpoint (e.g. SP or Substation)
@@ -684,6 +707,59 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
       return;
     }
 
+    // If resizing a rectangle/building via 4 corner grips
+    if (
+      activeGrip &&
+      ['resize-rect-tl', 'resize-rect-tr', 'resize-rect-bl', 'resize-rect-br'].includes(activeGrip) &&
+      gripElementId &&
+      dragInitialElementRef.current
+    ) {
+      const init = dragInitialElementRef.current;
+      const initW = init.width || 40;
+      const initH = init.height || 40;
+
+      let newX = init.x;
+      let newY = init.y;
+      let newW = initW;
+      let newH = initH;
+
+      if (activeGrip === 'resize-rect-br') {
+        newW = Math.max(15, rawCoords.x - init.x);
+        newH = Math.max(15, rawCoords.y - init.y);
+      } else if (activeGrip === 'resize-rect-bl') {
+        const rightEdge = init.x + initW;
+        newW = Math.max(15, rightEdge - rawCoords.x);
+        newX = rightEdge - newW;
+        newH = Math.max(15, rawCoords.y - init.y);
+      } else if (activeGrip === 'resize-rect-tr') {
+        const bottomEdge = init.y + initH;
+        newW = Math.max(15, rawCoords.x - init.x);
+        newH = Math.max(15, bottomEdge - rawCoords.y);
+        newY = bottomEdge - newH;
+      } else if (activeGrip === 'resize-rect-tl') {
+        const rightEdge = init.x + initW;
+        const bottomEdge = init.y + initH;
+        newW = Math.max(15, rightEdge - rawCoords.x);
+        newX = rightEdge - newW;
+        newH = Math.max(15, bottomEdge - rawCoords.y);
+        newY = bottomEdge - newH;
+      }
+
+      const updated = elements.map((item) =>
+        item.id === gripElementId
+          ? {
+              ...item,
+              x: Math.round(newX),
+              y: Math.round(newY),
+              width: Math.round(newW),
+              height: Math.round(newH),
+            }
+          : item
+      );
+      setElements(updated);
+      return;
+    }
+
     // If dragging an element in select mode
     if (isDragging && selectedElementId && dragInitialElementRef.current) {
       const initEl = dragInitialElementRef.current;
@@ -995,8 +1071,8 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
   const handleSaveLabel = (id: string) => {
     const updated = elements.map((item) => {
       if (item.id === id) {
-        if (item.type === 'text') {
-          return { ...item, text: tempLabelText };
+        if (item.type === 'text' || item.type === 'textbox') {
+          return { ...item, text: tempLabelText, label: tempLabelText };
         } else {
           return { ...item, label: tempLabelText };
         }
@@ -1006,6 +1082,43 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
     setElements(updated);
     onElementsChange?.(updated);
     setEditingLabelId(null);
+  };
+
+  const handleScaleRect = (id: string, factor: number) => {
+    const updated = elements.map((item) => {
+      if (item.id === id) {
+        const curW = item.width || 40;
+        const curH = item.height || 40;
+        const newW = Math.max(15, Math.round(curW * factor));
+        const newH = Math.max(15, Math.round(curH * factor));
+        return { ...item, width: newW, height: newH };
+      }
+      return item;
+    });
+    setElements(updated);
+    onElementsChange?.(updated);
+  };
+
+  const handleRectColor = (id: string, color: string) => {
+    const updated = elements.map((item) => {
+      if (item.id === id) {
+        return { ...item, strokeColor: color };
+      }
+      return item;
+    });
+    setElements(updated);
+    onElementsChange?.(updated);
+  };
+
+  const handleRectStrokeWidth = (id: string, sw: number) => {
+    const updated = elements.map((item) => {
+      if (item.id === id) {
+        return { ...item, strokeWidth: sw };
+      }
+      return item;
+    });
+    setElements(updated);
+    onElementsChange?.(updated);
   };
 
   return (
@@ -1265,18 +1378,18 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
                   </foreignObject>
                 )}
 
-                {/* When line is selected, show floating controls: Side Flipper + Kasht Overlay Toggle */}
-                {isSelected && !isEditing && (
+                {/* When line is selected and has a label, show side flipper without any Kasht button */}
+                {isSelected && !isEditing && el.label && (
                   <foreignObject
                     transform={`translate(${midX}, ${midY})`}
-                    x={-75}
-                    y={-13}
-                    width={150}
-                    height={26}
+                    x={-24}
+                    y={-12}
+                    width={48}
+                    height={24}
                     className="overflow-visible pointer-events-auto"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-center gap-1 bg-slate-900/90 p-0.5 rounded-lg border border-slate-700 shadow-md">
+                    <div className="flex items-center justify-center bg-slate-900/90 p-0.5 rounded-lg border border-slate-700 shadow-md">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1296,32 +1409,6 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
                         title="تبديل جهة النص (يمين/يسار الكيبل)"
                       >
                         ⇄ جهة
-                      </button>
-
-                      {/* Button to toggle Kasht overlay directly over the cable line */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const updated: CanvasElement[] = elements.map((item) =>
-                            item.id === el.id
-                              ? {
-                                  ...item,
-                                  hasMillingOverlay: !item.hasMillingOverlay,
-                                }
-                              : item
-                          );
-                          setElements(updated);
-                          onElementsChange?.(updated);
-                        }}
-                        className={`px-1.5 py-0.5 text-[9px] font-bold rounded transition-colors flex items-center gap-0.5 ${
-                          el.hasMillingOverlay
-                            ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                            : 'bg-blue-600 hover:bg-blue-500 text-white'
-                        }`}
-                        title={el.hasMillingOverlay ? 'إزالة طبقة الكشط عن الكيبل' : 'إضافة كشط فوق خط هذا الكيبل'}
-                      >
-                        {el.hasMillingOverlay ? '✕ إزالة كشط' : '➕ كشط فوق الكيبل'}
                       </button>
                     </div>
                   </foreignObject>
@@ -1558,6 +1645,10 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
           // Rectangles (supports regular building boxes and light-line boundaries)
           if (el.type === 'rect') {
             const isLight = el.isLight || el.strokeWidth <= 1.2 || el.strokeColor === '#94a3b8';
+            const w = el.width || 40;
+            const h = el.height || 40;
+            const strokeColor = el.strokeColor || (isLight ? '#94a3b8' : '#334155');
+
             return (
               <g
                 key={el.id}
@@ -1566,38 +1657,253 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
                 className="cursor-move"
                 style={{ cursor: isDragging && isSelected ? 'grabbing' : 'grab' }}
               >
+                {/* Selection border */}
                 {isSelected && (
                   <rect
                     x={el.x - 3}
                     y={el.y - 3}
-                    width={(el.width || 40) + 6}
-                    height={(el.height || 40) + 6}
+                    width={w + 6}
+                    height={h + 6}
                     fill="none"
                     stroke="#3b82f6"
                     strokeWidth={1.5}
                     strokeDasharray="4 2"
                   />
                 )}
+
+                {/* Building / Rect Body */}
                 <rect
                   x={el.x}
                   y={el.y}
-                  width={el.width || 40}
-                  height={el.height || 40}
-                  stroke={el.strokeColor || (isLight ? '#94a3b8' : '#334155')}
+                  width={w}
+                  height={h}
+                  stroke={strokeColor}
                   strokeWidth={el.strokeWidth || (isLight ? 1.2 : 1.8)}
                   strokeDasharray={el.strokeStyle === 'dashed' ? '5 3' : el.strokeStyle === 'dotted' ? '2 2' : 'none'}
-                  fill={el.fillColor || (isLight ? '#f8fafc25' : 'transparent')}
+                  fill={el.fillColor || (isLight ? '#f8fafc25' : '#ffffff10')}
                   data-element-id={el.id}
                 />
+
+                {/* Building Label */}
                 {el.label && (
                   <text
-                    x={el.x + (el.width || 40) / 2}
-                    y={el.y + (el.height || 40) / 2 + 4}
+                    x={el.x + w / 2}
+                    y={el.y + h / 2 + 4}
                     textAnchor="middle"
-                    className="font-bold text-[11px] fill-slate-600 select-none pointer-events-none font-['Cairo',sans-serif]"
+                    className="font-bold text-[11px] fill-slate-700 select-none pointer-events-none font-['Cairo',sans-serif]"
                   >
                     {el.label}
                   </text>
+                )}
+
+                {/* Corner Resizing Grips (4 corners) */}
+                {isSelected && (
+                  <>
+                    {/* Top-Left */}
+                    <g className="cursor-nwse-resize">
+                      <title>سحب لتكبير/تصغير المربع (الركن العلوي الأيمن)</title>
+                      <circle
+                        cx={el.x}
+                        cy={el.y}
+                        r={12}
+                        fill="transparent"
+                        data-grip-type="resize-rect-tl"
+                        data-grip-element-id={el.id}
+                      />
+                      <circle
+                        cx={el.x}
+                        cy={el.y}
+                        r={5}
+                        fill="#3b82f6"
+                        stroke="#ffffff"
+                        strokeWidth={1.5}
+                        className="pointer-events-none"
+                      />
+                    </g>
+
+                    {/* Top-Right */}
+                    <g className="cursor-nesw-resize">
+                      <title>سحب لتكبير/تصغير المربع (الركن العلوي الأيسر)</title>
+                      <circle
+                        cx={el.x + w}
+                        cy={el.y}
+                        r={12}
+                        fill="transparent"
+                        data-grip-type="resize-rect-tr"
+                        data-grip-element-id={el.id}
+                      />
+                      <circle
+                        cx={el.x + w}
+                        cy={el.y}
+                        r={5}
+                        fill="#3b82f6"
+                        stroke="#ffffff"
+                        strokeWidth={1.5}
+                        className="pointer-events-none"
+                      />
+                    </g>
+
+                    {/* Bottom-Left */}
+                    <g className="cursor-nesw-resize">
+                      <title>سحب لتكبير/تصغير المربع (الركن السفلي الأيمن)</title>
+                      <circle
+                        cx={el.x}
+                        cy={el.y + h}
+                        r={12}
+                        fill="transparent"
+                        data-grip-type="resize-rect-bl"
+                        data-grip-element-id={el.id}
+                      />
+                      <circle
+                        cx={el.x}
+                        cy={el.y + h}
+                        r={5}
+                        fill="#3b82f6"
+                        stroke="#ffffff"
+                        strokeWidth={1.5}
+                        className="pointer-events-none"
+                      />
+                    </g>
+
+                    {/* Bottom-Right */}
+                    <g className="cursor-nwse-resize">
+                      <title>سحب لتكبير/تصغير المربع (الركن السفلي الأيسر)</title>
+                      <circle
+                        cx={el.x + w}
+                        cy={el.y + h}
+                        r={12}
+                        fill="transparent"
+                        data-grip-type="resize-rect-br"
+                        data-grip-element-id={el.id}
+                      />
+                      <circle
+                        cx={el.x + w}
+                        cy={el.y + h}
+                        r={5}
+                        fill="#3b82f6"
+                        stroke="#ffffff"
+                        strokeWidth={1.5}
+                        className="pointer-events-none"
+                      />
+                    </g>
+
+                    {/* Floating CAD Quick Controls for Building Box (تحرير، تكبير/تصغير، واختيار لون الخط) */}
+                    <foreignObject
+                      x={Math.max(10, el.x - 30)}
+                      y={Math.max(10, el.y - 42)}
+                      width={380}
+                      height={38}
+                      className="overflow-visible pointer-events-auto"
+                    >
+                      <div className="inline-flex items-center gap-1.5 bg-slate-900/95 text-white px-2 py-1 rounded-lg shadow-xl border border-slate-700 text-xs backdrop-blur-xs select-none">
+                        {/* Scale +/- buttons */}
+                        <span className="text-[10px] text-slate-400 font-bold">تحجيم:</span>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleScaleRect(el.id, 1.15);
+                            }}
+                            className="w-5 h-5 rounded bg-slate-800 hover:bg-blue-600 flex items-center justify-center font-bold text-xs transition-colors"
+                            title="تكبير أبعاد المربع +15%"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleScaleRect(el.id, 0.85);
+                            }}
+                            className="w-5 h-5 rounded bg-slate-800 hover:bg-blue-600 flex items-center justify-center font-bold text-xs transition-colors"
+                            title="تصغير أبعاد المربع -15%"
+                          >
+                            -
+                          </button>
+                        </div>
+
+                        <span className="w-px h-3.5 bg-slate-700 mx-0.5" />
+
+                        {/* Stroke Color Swatches */}
+                        <span className="text-[10px] text-slate-400 font-bold">لون الخط:</span>
+                        <div className="flex items-center gap-1">
+                          {[
+                            { color: '#0f172a', title: 'أسود داكن' },
+                            { color: '#64748b', title: 'رمادي خفيف' },
+                            { color: '#2563eb', title: 'أزرق كروكي' },
+                            { color: '#dc2626', title: 'أحمر' },
+                            { color: '#16a34a', title: 'أخضر' },
+                            { color: '#ea580c', title: 'برتقالي' },
+                          ].map((item) => (
+                            <button
+                              key={item.color}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRectColor(el.id, item.color);
+                              }}
+                              className={`w-3.5 h-3.5 rounded-full border transition-transform hover:scale-125 ${
+                                (el.strokeColor || '#0f172a') === item.color
+                                  ? 'ring-2 ring-white scale-110'
+                                  : 'border-white/50'
+                              }`}
+                              style={{ backgroundColor: item.color }}
+                              title={item.title}
+                            />
+                          ))}
+                          <label className="relative cursor-pointer flex items-center" title="اختيار لون مخصص">
+                            <input
+                              type="color"
+                              value={el.strokeColor || '#0f172a'}
+                              onChange={(e) => handleRectColor(el.id, e.target.value)}
+                              className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent p-0"
+                            />
+                          </label>
+                        </div>
+
+                        <span className="w-px h-3.5 bg-slate-700 mx-0.5" />
+
+                        {/* Stroke Width Toggle */}
+                        <div className="flex items-center gap-0.5">
+                          {[1.2, 2, 3].map((sw) => (
+                            <button
+                              key={sw}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRectStrokeWidth(el.id, sw);
+                              }}
+                              className={`px-1 py-0.5 rounded text-[9px] font-bold ${
+                                (el.strokeWidth || 1.8) === sw
+                                  ? 'bg-blue-600 text-white'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                              title={`سماكة الخط ${sw}px`}
+                            >
+                              {sw}x
+                            </button>
+                          ))}
+                        </div>
+
+                        <span className="w-px h-3.5 bg-slate-700 mx-0.5" />
+
+                        {/* Edit Label */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingLabelId(el.id);
+                            setTempLabelText(el.label || 'مبنى');
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-300 transition-colors"
+                          title="تسمية المبنى"
+                        >
+                          تسمية
+                        </button>
+                      </div>
+                    </foreignObject>
+                  </>
                 )}
               </g>
             );
@@ -2314,46 +2620,101 @@ export const CadCanvas: React.FC<CadCanvasProps> = ({
                   className="shadow-sm"
                 />
 
+                {/* Floating Quick Action Bar when Selected */}
+                {isSelected && !isEditing && (
+                  <foreignObject
+                    x={el.x}
+                    y={Math.max(10, el.y - 34)}
+                    width={180}
+                    height={30}
+                    className="overflow-visible pointer-events-auto"
+                  >
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingLabelId(el.id);
+                          setTempLabelText(el.text || '');
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] shadow-md flex items-center gap-1 transition-all active:scale-95"
+                        title="انقر للكتابة داخل المربع النصي"
+                      >
+                        <span>✏️ كتابة وتعديل النص</span>
+                      </button>
+                    </div>
+                  </foreignObject>
+                )}
+
                 {/* Text Content inside Box */}
                 <foreignObject
-                  x={el.x + 3}
-                  y={el.y + 3}
-                  width={Math.max(20, w - 6)}
-                  height={Math.max(20, h - 6)}
-                  className="overflow-hidden"
+                  x={el.x + 2}
+                  y={el.y + 2}
+                  width={Math.max(20, w - 4)}
+                  height={Math.max(20, h - 4)}
+                  className="overflow-visible"
                 >
                   {isEditing ? (
-                    <div className="w-full h-full flex items-center justify-center p-0.5">
+                    <div className="w-full h-full flex flex-col justify-between p-1 bg-amber-50 rounded border-2 border-orange-500 shadow-xl relative z-50">
                       <textarea
                         autoFocus
                         value={tempLabelText}
                         onChange={(e) => setTempLabelText(e.target.value)}
-                        onBlur={() => handleSaveLabel(el.id)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
+                            e.preventDefault();
                             handleSaveLabel(el.id);
                           } else if (e.key === 'Escape') {
                             setEditingLabelId(null);
                           }
                         }}
-                        className="w-full h-full text-xs font-bold text-slate-900 bg-amber-50/90 border border-orange-400 rounded outline-none p-1 text-center resize-none select-text font-['Cairo',sans-serif]"
-                        placeholder="اكتب في المربع النصي..."
+                        className="w-full flex-1 text-xs font-bold text-slate-900 bg-transparent outline-none p-0.5 text-center resize-none select-text font-['Cairo',sans-serif]"
+                        placeholder="اكتب النص المطلوب هنا..."
                       />
+                      <div className="flex items-center justify-between pt-1 border-t border-orange-300/80">
+                        <span className="text-[9px] text-orange-800 font-bold">Enter للحفظ</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={() => handleSaveLabel(el.id)}
+                            className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-bold shadow-xs cursor-pointer"
+                          >
+                            ✓ حفظ
+                          </button>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={() => setEditingLabelId(null)}
+                            className="px-1.5 py-0.5 bg-slate-300 hover:bg-slate-400 text-slate-800 rounded text-[10px] font-bold cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <div
                       data-element-id={el.id}
-                      className="w-full h-full flex items-center justify-center text-center p-1 font-bold text-slate-800 text-xs select-none leading-snug break-words font-['Cairo',sans-serif]"
+                      onClick={() => {
+                        setEditingLabelId(el.id);
+                        setTempLabelText(el.text || '');
+                      }}
+                      className="w-full h-full flex items-center justify-center text-center p-1.5 font-bold text-slate-800 text-xs select-none leading-snug break-words font-['Cairo',sans-serif] hover:bg-blue-50/40 transition-colors"
                       style={{ fontSize: `${el.fontSize || 12}px` }}
-                      title="انقر نقراً مزدوجاً لتحرير النص بالمربع"
+                      title="انقر هنا للكتابة داخل المربع النصي"
                     >
-                      {el.text || 'مربع نصي'}
+                      {el.text && el.text.trim() ? el.text : (
+                        <span className="text-slate-400 font-normal italic">
+                          انقر للكتابة داخل المربع...
+                        </span>
+                      )}
                     </div>
                   )}
                 </foreignObject>
 
                 {/* Resize Grip at Bottom-Right */}
-                {isSelected && (
+                {isSelected && !isEditing && (
                   <g className="cursor-se-resize">
                     <title>سحب لتغيير حجم المربع النصي</title>
                     <circle

@@ -417,37 +417,202 @@ export const ElementPropertiesModal: React.FC<ElementPropertiesModalProps> = ({
             </div>
           )}
 
-          {/* Light Rectangle & Building Footprint Options */}
+          {/* Building Rect Dimensions, Scaling & Line Color Options */}
           {element.type === 'rect' && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-700">
-                  نوع إطار المربع / المبنى:
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3.5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                <span className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                  <Palette className="w-4 h-4 text-blue-600" />
+                  <span>أبعاد ولون مربع المبنى / الغرفة</span>
                 </span>
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={element.isLight ?? false}
-                    onChange={(e) => {
-                      const isLight = e.target.checked;
-                      const updated = elements.map((item) =>
-                        item.id === element.id
-                          ? {
-                              ...item,
-                              isLight,
-                              strokeColor: isLight ? '#94a3b8' : item.strokeColor,
-                              strokeWidth: isLight ? 1.2 : item.strokeWidth,
-                            }
-                          : item
-                      );
-                      onElementsChange(updated);
-                    }}
-                    className="rounded border-slate-300 text-orange-600 accent-orange-600"
-                  />
-                  <span>خط خفيف (مبنى / قطعة أرض)</span>
-                </label>
+                <span className="text-[11px] font-mono font-bold text-slate-500">
+                  {element.width || 40} × {element.height || 40} px
+                </span>
               </div>
 
+              {/* Dimensions: Width & Height */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    العرض (Width):
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cur = element.width || 40;
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, width: Math.max(15, cur - 10) } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="px-2 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded font-bold text-xs"
+                      title="تصغير العرض"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      value={element.width || 40}
+                      onChange={(e) => {
+                        const val = Math.max(10, parseInt(e.target.value) || 40);
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, width: val } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="w-full text-center bg-white border border-slate-300 rounded px-1.5 py-1 font-mono font-bold text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cur = element.width || 40;
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, width: cur + 10 } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="px-2 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded font-bold text-xs"
+                      title="تكبير العرض"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    الارتفاع (Height):
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cur = element.height || 40;
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, height: Math.max(15, cur - 10) } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="px-2 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded font-bold text-xs"
+                      title="تصغير الارتفاع"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      value={element.height || 40}
+                      onChange={(e) => {
+                        const val = Math.max(10, parseInt(e.target.value) || 40);
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, height: val } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="w-full text-center bg-white border border-slate-300 rounded px-1.5 py-1 font-mono font-bold text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cur = element.height || 40;
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, height: cur + 10 } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="px-2 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded font-bold text-xs"
+                      title="تكبير الارتفاع"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stroke Color Picker & Presets */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  لون خط إطار المبنى:
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {[
+                    { color: '#0f172a', label: 'أسود' },
+                    { color: '#64748b', label: 'رمادي' },
+                    { color: '#2563eb', label: 'أزرق' },
+                    { color: '#dc2626', label: 'أحمر' },
+                    { color: '#16a34a', label: 'أخضر' },
+                    { color: '#ea580c', label: 'برتقالي' },
+                    { color: '#7c3aed', label: 'بنفسجي' },
+                  ].map((c) => (
+                    <button
+                      key={c.color}
+                      type="button"
+                      onClick={() => {
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, strokeColor: c.color } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className={`w-6 h-6 rounded-full border-2 transition-transform hover:scale-110 ${
+                        (element.strokeColor || '#0f172a') === c.color
+                          ? 'border-blue-600 scale-110 shadow-sm'
+                          : 'border-white'
+                      }`}
+                      style={{ backgroundColor: c.color }}
+                      title={c.label}
+                    />
+                  ))}
+                  <label className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1 cursor-pointer">
+                    <input
+                      type="color"
+                      value={element.strokeColor || '#0f172a'}
+                      onChange={(e) => {
+                        const updated = elements.map((item) =>
+                          item.id === element.id ? { ...item, strokeColor: e.target.value } : item
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                    />
+                    <span className="text-[10px] font-bold text-slate-600">لون مخصص</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Stroke Width */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  سماكة خط الإطار:
+                </label>
+                <div className="grid grid-cols-4 gap-1.5 text-xs">
+                  {[
+                    { sw: 1.2, label: 'خفيف 1.2px' },
+                    { sw: 2, label: 'عادي 2px' },
+                    { sw: 3, label: 'عريض 3px' },
+                    { sw: 4, label: 'سميك 4px' },
+                  ].map((item) => (
+                    <button
+                      key={item.sw}
+                      type="button"
+                      onClick={() => {
+                        const updated = elements.map((el) =>
+                          el.id === element.id ? { ...el, strokeWidth: item.sw } : el
+                        );
+                        onElementsChange(updated);
+                      }}
+                      className={`py-1 rounded-lg font-bold border transition-colors ${
+                        (element.strokeWidth || 1.8) === item.sw
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Style: Solid vs Dashed */}
               <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                 <button
                   type="button"
@@ -465,7 +630,7 @@ export const ElementPropertiesModal: React.FC<ElementPropertiesModalProps> = ({
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  خط مستمر صلب
+                  خط إطار مستمر صلب
                 </button>
                 <button
                   type="button"
@@ -483,7 +648,7 @@ export const ElementPropertiesModal: React.FC<ElementPropertiesModalProps> = ({
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  خط متقطع (منقوط)
+                  خط إطار متقطع (منقوط)
                 </button>
               </div>
             </div>
